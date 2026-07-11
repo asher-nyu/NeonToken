@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+
+const BASE_OUTLINE_DURATION = 2.2;
+const DEFAULT_SPEED = 1;
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 4;
+const SPEED_STEP = 0.25;
 
 function generateCode(): string {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -19,7 +25,18 @@ function generateCode(): string {
 
 const code = ref(generateCode());
 const copied = ref(false);
+const speed = ref(DEFAULT_SPEED);
 let copyTimeout: ReturnType<typeof setTimeout> | undefined;
+
+const outlineDuration = computed(() => Number((BASE_OUTLINE_DURATION / speed.value).toFixed(3)));
+const speedLabel = computed(() => {
+  const label = speed.value.toFixed(2).replace(/\.?0+$/, '');
+
+  return `${label}x`;
+});
+const tokenStyle = computed(() => ({
+  '--outline-duration': `${outlineDuration.value}s`,
+}));
 
 function copyCode(): void {
   navigator.clipboard.writeText(code.value).then(() => {
@@ -33,6 +50,31 @@ function copyCode(): void {
   });
 }
 
+function updateSpeed(nextSpeed: number): void {
+  speed.value = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Number(nextSpeed.toFixed(2))));
+}
+
+function slowBorder(): void {
+  updateSpeed(speed.value - SPEED_STEP);
+}
+
+function speedUpBorder(): void {
+  updateSpeed(speed.value + SPEED_STEP);
+}
+
+function refreshCode(): void {
+  const previousCode = code.value;
+  let nextCode = generateCode();
+
+  while (nextCode === previousCode) {
+    nextCode = generateCode();
+  }
+
+  code.value = nextCode;
+  copied.value = false;
+  clearTimeout(copyTimeout);
+}
+
 onBeforeUnmount(() => {
   clearTimeout(copyTimeout);
 });
@@ -40,18 +82,57 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="stage">
-    <button
-      class="box"
-      id="randomCode"
-      type="button"
-      :aria-label="`Copy token ${code}`"
-      @click="copyCode"
-    >
-      <span class="code">{{ code }}</span>
-      <span class="copied" id="copiedText" :class="{ show: copied }" role="status">
-        Copied!
-      </span>
-    </button>
+    <section class="token-shell" aria-label="Neon token generator">
+      <button
+        class="box"
+        id="randomCode"
+        type="button"
+        :style="tokenStyle"
+        :aria-label="`Copy token ${code}`"
+        @click="copyCode"
+      >
+        <span class="code">{{ code }}</span>
+        <span class="copied" id="copiedText" :class="{ show: copied }" role="status">
+          Copied!
+        </span>
+      </button>
+
+      <div class="control-rail" aria-label="Token controls">
+        <div class="speed-control" role="group" aria-label="Border speed">
+          <button
+            class="tool-button"
+            type="button"
+            aria-label="Slow border"
+            title="Slow border"
+            :disabled="speed <= MIN_SPEED"
+            @click="slowBorder"
+          >
+            -
+          </button>
+          <output class="speed-readout" aria-label="Current border speed">{{ speedLabel }}</output>
+          <button
+            class="tool-button"
+            type="button"
+            aria-label="Speed up border"
+            title="Speed up border"
+            :disabled="speed >= MAX_SPEED"
+            @click="speedUpBorder"
+          >
+            +
+          </button>
+        </div>
+
+        <button
+          class="tool-button refresh-button"
+          type="button"
+          aria-label="Generate new code"
+          title="Generate new code"
+          @click="refreshCode"
+        >
+          ↻
+        </button>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -112,6 +193,13 @@ body::before {
     padding: 32px;
 }
 
+.token-shell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 68px;
+}
+
 .box {
     width: 360px;
     height: 132px;
@@ -129,9 +217,7 @@ body::before {
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
     z-index: 1;
-    background:
-            linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 40%),
-            linear-gradient(180deg, #18191d, #0f1014);
+    background: transparent;
     box-shadow:
             0 38px 110px rgba(0, 0, 0, 0.58),
             0 18px 48px rgba(0, 0, 0, 0.42),
@@ -157,37 +243,43 @@ body::before {
     left: -3px;
     right: -3px;
     bottom: -3px;
-    z-index: -1;
+    z-index: 0;
     background: conic-gradient(
             from var(--angle),
-            #ff4d6d,
-            #ff8a3d,
-            #ffe066,
-            #4cd964,
-            #2afadf,
-            #4facfe,
-            #7b61ff,
-            #b517ff,
-            #ff4d6d
+            #ff4d6d 0deg,
+            #ffb347 22.5deg,
+            #ffe066 45deg,
+            #4cd964 67.5deg,
+            #2afadf 90deg,
+            #4facfe 112.5deg,
+            #7b61ff 135deg,
+            #b517ff 157.5deg,
+            #ff4d6d 180deg,
+            #ffb347 202.5deg,
+            #ffe066 225deg,
+            #4cd964 247.5deg,
+            #2afadf 270deg,
+            #4facfe 292.5deg,
+            #7b61ff 315deg,
+            #b517ff 337.5deg,
+            #ff4d6d 360deg
     );
     border-radius: 35px;
-    padding: 3px;
-    -webkit-mask:
-            linear-gradient(#fff 0 0) content-box,
-            linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
 }
 
 .box::after {
     content: "";
     position: absolute;
-    inset: 2px;
-    z-index: 0;
-    border-radius: 30px;
+    inset: 3px;
+    z-index: 1;
+    border-radius: 29px;
     background:
             linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 44%),
-            radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.1), transparent 48%);
+            radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.1), transparent 48%),
+            linear-gradient(180deg, #18191d, #0f1014);
+    box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.14),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.04);
     pointer-events: none;
 }
 
@@ -204,7 +296,7 @@ body::before {
 }
 
 .box::before {
-    animation: rotate 2.2s linear infinite;
+    animation: rotate var(--outline-duration, 2.2s) linear infinite;
 }
 
 .box:hover {
@@ -233,7 +325,7 @@ body::before {
 
 .code {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     line-height: 1;
     text-shadow: 0 1px 18px rgba(255, 255, 255, 0.18);
 }
@@ -242,7 +334,7 @@ body::before {
     position: absolute;
     bottom: -46px;
     left: 50%;
-    z-index: 1;
+    z-index: 2;
     transform: translateX(-50%) translateY(4px);
     color: #8ffbf0;
     font-size: 1.05rem;
@@ -259,6 +351,123 @@ body::before {
 .copied.show {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+}
+
+.control-rail {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)),
+            rgba(11, 12, 16, 0.68);
+    box-shadow:
+            0 18px 60px rgba(0, 0, 0, 0.34),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+.speed-control {
+    display: grid;
+    grid-template-columns: 42px 72px 42px;
+    align-items: center;
+    gap: 6px;
+}
+
+.tool-button,
+.speed-readout {
+    height: 42px;
+    border-radius: 21px;
+}
+
+.tool-button {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0;
+    color: #fbfbff;
+    background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)),
+            rgba(255, 255, 255, 0.04);
+    box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.1),
+            0 8px 22px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1;
+    transform: scale(1);
+    transition:
+            border-color 160ms ease,
+            background-color 160ms ease,
+            box-shadow 160ms ease,
+            color 160ms ease,
+            opacity 160ms ease,
+            transform 160ms ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.tool-button:hover:not(:disabled) {
+    border-color: rgba(143, 251, 240, 0.42);
+    background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)),
+            rgba(42, 250, 223, 0.08);
+    box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.14),
+            0 0 24px rgba(42, 250, 223, 0.12),
+            0 10px 24px rgba(0, 0, 0, 0.24);
+    transform: scale(1.04);
+}
+
+.tool-button:active:not(:disabled) {
+    transform: scale(0.96);
+}
+
+.tool-button:focus-visible {
+    outline: none;
+    box-shadow:
+            0 0 0 4px rgba(42, 250, 223, 0.16),
+            inset 0 1px 0 rgba(255, 255, 255, 0.14),
+            0 10px 24px rgba(0, 0, 0, 0.24);
+}
+
+.tool-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.38;
+}
+
+.speed-readout {
+    display: grid;
+    place-items: center;
+    min-width: 72px;
+    padding: 0 14px;
+    color: #c8fbf6;
+    background: rgba(255, 255, 255, 0.055);
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-shadow: 0 0 18px rgba(42, 250, 223, 0.2);
+}
+
+.refresh-button {
+    color: #111318;
+    background:
+            linear-gradient(135deg, #ff4d6d, #ffe066 46%, #2afadf);
+    box-shadow:
+            0 0 28px rgba(79, 172, 254, 0.18),
+            inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.refresh-button:hover:not(:disabled) {
+    color: #0a0a0d;
+    background:
+            linear-gradient(135deg, #ff5d79, #ffe680 46%, #52fff0);
 }
 
 @media (max-width: 480px) {
@@ -278,11 +487,35 @@ body::before {
     }
 
     .box::after {
-        border-radius: 24px;
+        border-radius: 23px;
     }
 
     .copied {
         bottom: -38px;
+    }
+
+    .control-rail {
+        gap: 8px;
+        padding: 7px;
+    }
+
+    .speed-control {
+        grid-template-columns: 40px 64px 40px;
+    }
+
+    .tool-button,
+    .speed-readout {
+        height: 40px;
+        border-radius: 20px;
+    }
+
+    .tool-button {
+        width: 40px;
+    }
+
+    .speed-readout {
+        min-width: 64px;
+        font-size: 0.88rem;
     }
 }
 
